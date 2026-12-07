@@ -18,18 +18,20 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parents[3]
 
-# Archivos que construyen un ChatOllama para producción.
+# Archivos que aún construyen un ChatOllama ellos mismos (el resto pasa por la fábrica).
 _CHAT_OLLAMA_SITES = [
     "agents/trader/analyzer.py",
     "agents/trader/chat.py",
-    "agents/devops/camael_analyzer.py",
-    "orchestration/fast_chat.py",
-    "agents/planner/agent.py",
     "agents/base/llm_factory.py",
-    # 13-ago-2026: estos dos pasaban request_timeout (ignorado) — corrían sin timeout.
-    "agents/executor/batch_runner.py",
-    "agents/supervisor/quality_scorer.py",
 ]
+
+# Únicos archivos de producción que pueden importar langchain_ollama.
+_PERMITIDOS = {
+    "agents/base/llm_factory.py",
+    "agents/researcher/rag_retriever.py",  # embeddings (D2-B)
+    "agents/trader/analyzer.py",  # copia legada del trader
+    "agents/trader/chat.py",
+}
 
 
 def _source(rel: str) -> str:
@@ -132,6 +134,17 @@ def test_direct_embedding_calls_use_the_helper():
         )
 
 
-def test_planner_no_razona():
-    """Con Gemma, razonar en el planner lo acerca a su timeout de 60 s."""
-    assert "reasoning=False" in _source("agents/planner/agent.py")
+def test_solo_la_fabrica_construye_clientes_de_ollama():
+    """Candado: ningún archivo de producción fuera de `_PERMITIDOS` importa langchain_ollama."""
+    escaneados = 0
+    fuera = []
+    for p in _ROOT.rglob("*.py"):
+        partes = p.relative_to(_ROOT).parts
+        if {"tests", "docs", "venv"} & set(partes) or any(x.startswith(".") for x in partes):
+            continue
+        escaneados += 1
+        rel = "/".join(partes)
+        if "langchain_ollama" in p.read_text() and rel not in _PERMITIDOS:
+            fuera.append(rel)
+    assert escaneados > 100, "el escaneo no vio el árbol real"
+    assert sorted(fuera) == []

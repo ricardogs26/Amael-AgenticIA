@@ -273,6 +273,9 @@ Cada una nació de un incidente real (detalle en el historial del vault).
 - **Un lock Redis SET NX** para todo cron dentro del backend (HPA = 2 réplicas).
 - **LangChain 1.2+**: nada de `langchain.agents` (`AgentType`, `initialize_agent` ya no
   existen). `Tool` sale de `langchain_core.tools`; agentes con `langgraph.prebuilt.create_react_agent`.
+- **Todo cliente de chat sale de `get_chat_llm()`** (`agents/base/llm_factory.py`): es el único
+  punto donde se cambia de Ollama a `/v1`. Sin temperatura explícita la fábrica pone 0.7, no la
+  del Modelfile (0.25).
 
 ## Ingesta del vault (F2 RAG gobernado)
 
