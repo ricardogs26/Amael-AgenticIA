@@ -89,44 +89,33 @@ _analyzer_llm = None
 
 def _get_analyzer_llm():
     """
-    ChatOllama dedicado para el analyzer: think=False + num_predict limitado.
+    Modelo de chat dedicado para el analyzer: reasoning=False + num_predict limitado.
 
-    Se crea fuera de llm_factory para poder pasar opciones específicas de qwen3
-    (think=False deshabilita el modo thinking, que bloquea llm.invoke durante
-    minutos generando tokens <think> antes de la respuesta JSON).
+    reasoning=False deshabilita el modo thinking de qwen3, que bloquea llm.invoke
+    durante minutos generando tokens <think> antes de la respuesta JSON.
+
+    Tier profundo (ollama-cpu) cuando está configurado: el análisis corre en el
+    handoff SRE→GitOps, o sea durante un incidente — justo cuando no conviene
+    desalojar el modelo interactivo de la VRAM. La fábrica sube el timeout a
+    300 s en ese caso (el modelo va a ~16.7 tok/s en CPU y su carga en frío toma
+    ~28.6 s; la variante instruct acepta reasoning=False sin error) y, si el tier
+    no está configurado, cae al modelo de la GPU con los 120 s de aquí.
     """
     global _analyzer_llm
     if _analyzer_llm is None:
-        from langchain_ollama import ChatOllama
+        from agents.base.llm_factory import get_chat_llm
 
-        from config.settings import settings
-
-        # Tier profundo (ollama-cpu) cuando está configurado: el análisis corre
-        # en el handoff SRE→GitOps, o sea durante un incidente — justo cuando no
-        # conviene desalojar el modelo interactivo de la VRAM.
-        # El timeout sube a 300s porque el modelo va a ~16.7 tok/s en CPU y su
-        # carga en frío toma ~28.6s. Verificado: la variante instruct acepta
-        # reasoning=False sin error.
-        if settings.ollama_deep_url and settings.llm_model_deep:
-            model, base_url, timeout = (
-                settings.llm_model_deep, settings.ollama_deep_url, 300,
-            )
-        else:
-            model, base_url, timeout = (
-                settings.llm_model, settings.ollama_base_url, 120,
-            )
-
-        _analyzer_llm = ChatOllama(
-            model=model,
-            base_url=base_url,
+        _analyzer_llm = get_chat_llm(
             temperature=0,
-            client_kwargs={"timeout": timeout},
-            num_predict=4096,   # suficiente para JSON + reasoning sin truncar
-            reasoning=False,    # qwen3: deshabilita thinking mode (evita bloqueo)
+            timeout=120,
+            tier="deep",
+            reasoning=False,
+            max_tokens=4096,  # suficiente para JSON + reasoning sin truncar
         )
         logger.info(
-            f"[camael_analyzer] LLM analyzer: model={model} base_url={base_url} "
-            f"think=False num_predict=4096 timeout={timeout}s"
+            f"[camael_analyzer] LLM analyzer: model={_analyzer_llm.model} "
+            f"base_url={_analyzer_llm.base_url} reasoning=False num_predict=4096 "
+            f"timeout={_analyzer_llm.client_kwargs['timeout']}s"
         )
     return _analyzer_llm
 

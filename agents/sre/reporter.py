@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from typing import Any
 
 logger = logging.getLogger("agents.sre.reporter")
 
@@ -54,8 +55,8 @@ POSTMORTEM_TIMEOUT_S = 120
 
 def _get_postmortem_llm():
     """
-    LLM para postmortems: el modelo interactivo (9b en GPU), NUNCA el tier
-    profundo.
+    LLM de chat para postmortems: el modelo interactivo (9b en GPU), NUNCA el
+    tier profundo.
 
     El tier profundo (30b en ollama-cpu, 1.1.13) se probó aquí y salió mal
     por dos lados: la generación tardaba más que el timeout de espera (ver
@@ -68,20 +69,28 @@ def _get_postmortem_llm():
     """
     global _postmortem_llm
     if _postmortem_llm is None:
-        from langchain_ollama import OllamaLLM
+        from agents.base.llm_factory import get_chat_llm
 
-        from config.settings import settings
-
-        _postmortem_llm = OllamaLLM(
-            model=settings.llm_model,
-            base_url=settings.ollama_base_url,
-            client_kwargs={"timeout": POSTMORTEM_TIMEOUT_S},
-        )
+        # 0.25 = la temperatura del Modelfile, que es la que corría sin pasar
+        # ninguna; la fábrica por omisión usaría 0.7.
+        _postmortem_llm = get_chat_llm(temperature=0.25, timeout=POSTMORTEM_TIMEOUT_S)
         logger.info(
-            f"[reporter] LLM de postmortems: model={settings.llm_model} "
-            f"base_url={settings.ollama_base_url} timeout={POSTMORTEM_TIMEOUT_S}s"
+            f"[reporter] LLM de postmortems: model={_postmortem_llm.model} "
+            f"base_url={_postmortem_llm.base_url} timeout={POSTMORTEM_TIMEOUT_S}s"
         )
     return _postmortem_llm
+
+
+def _texto(resp: Any) -> str:
+    """Texto de la respuesta del LLM: un `str` tal cual, o el `content` de un mensaje."""
+    if isinstance(resp, str):
+        return resp
+    contenido = getattr(resp, "content", resp)
+    if isinstance(contenido, list):
+        return "".join(
+            p if isinstance(p, str) else str(p.get("text", "")) for p in contenido
+        )
+    return str(contenido)
 
 
 # ── Incidentes ────────────────────────────────────────────────────────────────
@@ -290,7 +299,7 @@ def _generate_postmortem_sync(incident: dict) -> dict | None:
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
             future = ex.submit(_get_postmortem_llm().invoke, prompt)
-            raw = future.result(timeout=POSTMORTEM_TIMEOUT_S)
+            raw = _texto(future.result(timeout=POSTMORTEM_TIMEOUT_S))
 
         import re
         match = re.search(r"\{.*\}", raw, re.DOTALL)
