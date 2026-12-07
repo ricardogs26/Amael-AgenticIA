@@ -26,7 +26,10 @@ metadata:
     tier: agents
 data:
   OLLAMA_BASE_URL:  "http://ollama-service:11434"
-  LLM_PROVIDER:     "ollama"
+  # B3 (7-dic-2026): el chat va por /v1 del mismo Ollama (paso previo a llama-server).
+  # Rollback: LLM_PROVIDER "ollama", aplicar y reiniciar el pod.
+  LLM_PROVIDER:     "openai"
+  LLM_BASE_URL:     "http://ollama-service:11434/v1"
   LLM_MODEL:        "gemma4-uncensored-amael:latest"
   LLM_EMBED_MODEL:  "nomic-embed-text"
 
