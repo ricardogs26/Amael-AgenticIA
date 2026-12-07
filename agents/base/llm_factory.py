@@ -58,6 +58,9 @@ def get_chat_llm(
     tier: str = "default",
     reasoning: bool | None = None,
     fmt: str | None = None,
+    model: str | None = None,
+    max_tokens: int | None = None,
+    keep_alive: int | str | None = None,
 ) -> Any:
     """
     Retorna una instancia de BaseChatModel cacheada según la configuración activa.
@@ -73,6 +76,12 @@ def get_chat_llm(
                      ChatOllama se llama `reasoning`; `think` es el nombre de la
                      API de Ollama y langchain lo DESCARTA en silencio.
         fmt:         `"json"` fuerza salida JSON del modelo.
+        model:       Modelo a usar. None usa `settings.llm_model`. Se ignora si el
+                     tier "deep" está activo (ese tier fija su propio modelo).
+        max_tokens:  Tope de tokens generados (Ollama: `num_predict`). None no lo
+                     manda. Los proveedores que no son ollama lo ignoran por ahora.
+        keep_alive:  Cuánto mantiene Ollama el modelo en memoria (p. ej. -1 o "5m").
+                     None no lo manda. Los demás proveedores lo ignoran por ahora.
         tier:        "default" → instancia GPU (ruta interactiva).
                      "deep"    → instancia ollama-cpu, para trabajo asíncrono que
                                  no debe desalojar el modelo interactivo de la
@@ -85,7 +94,7 @@ def get_chat_llm(
     from config.settings import settings
 
     provider = settings.llm_provider.lower()
-    model = settings.llm_model
+    model = model or settings.llm_model
     base_url = settings.ollama_base_url
 
     if tier == "deep":
@@ -105,12 +114,13 @@ def get_chat_llm(
     temp = temperature if temperature is not None else 0.7
 
     # base_url va en la clave: dos tiers pueden compartir nombre de modelo.
-    key = (provider, model, base_url, temp, timeout, reasoning, fmt)
+    key = (provider, model, base_url, temp, timeout, reasoning, fmt, max_tokens, keep_alive)
     if key not in _chat_cache:
         with _chat_lock:
             if key not in _chat_cache:
                 instance = _build_chat_llm(
-                    provider, model, temp, timeout, settings, base_url, reasoning, fmt
+                    provider, model, temp, timeout, settings, base_url, reasoning, fmt,
+                    max_tokens, keep_alive,
                 )
                 _chat_cache[key] = instance
                 logger.info(
@@ -130,6 +140,8 @@ def _build_chat_llm(
     base_url: str | None = None,
     reasoning: bool | None = None,
     fmt: str | None = None,
+    max_tokens: int | None = None,
+    keep_alive: int | str | None = None,
 ) -> Any:
     if provider == "openai":
         from langchain_openai import ChatOpenAI
@@ -187,6 +199,10 @@ def _build_chat_llm(
             extra["reasoning"] = reasoning
         if fmt is not None:
             extra["format"] = fmt
+        if max_tokens is not None:
+            extra["num_predict"] = max_tokens
+        if keep_alive is not None:
+            extra["keep_alive"] = keep_alive
         return ChatOllama(
             model=model,
             base_url=base_url or settings.ollama_base_url,
