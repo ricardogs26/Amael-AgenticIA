@@ -1,0 +1,153 @@
+# llama-server (llama.cpp): sustituto del Ollama de GPU. Fase 2 del plan (7-dic-2026):
+# instalado y APAGADO (replicas: 0). Plan: ~/obsidian-vault/lab/2026-12-07-plan-llama-cpp-sustituir-ollama.md
+#
+# NUNCA en 1 réplica junto con ollama-deployment en 1: hay una sola GPU y no caben los dos.
+# Encender para una prueba:
+#   kubectl scale deploy/ollama-deployment -n amael-ia --replicas=0   # y esperar a que el pod se vaya
+#   kubectl scale deploy/llama-server      -n amael-ia --replicas=1
+# Regresar producción:
+#   kubectl scale deploy/llama-server      -n amael-ia --replicas=0
+#   kubectl scale deploy/ollama-deployment -n amael-ia --replicas=1
+#
+# El modelo es el mismo de producción, leído de los blobs de Ollama en solo lectura (no se copia
+# ni se borra nada): gemma4-uncensored-amael:latest = modelo sha256-6c4067ea… (6.87 GiB, Q4_K_M)
+# + proyector de visión sha256-2e269f90… (0.16 GiB). Si `ollama pull` cambia el modelo, estos
+# hashes cambian: tomarlos de /root/.ollama/models/manifests/…/gemma4-uncensored-amael/latest.
+#
+# Los parámetros del Modelfile van como argumentos, porque llama-server no lee Modelfile:
+# temperature 0.25, top_k 25, top_p 0.92, repeat_penalty 1.05, 2 slots de 64K (-c 131072 -np 2),
+# KV en q8_0 con flash attention. El system por omisión del Modelfile («Responde en el idioma
+# del usuario, de forma directa.») NO existe aquí: lo pone cada cliente.
+#
+# Escucha en 11434, el mismo puerto de Ollama, para que las NetworkPolicy de egress de Raphael
+# y Camael (que filtran por puerto y por app) solo necesiten sumar la etiqueta en el corte.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-server
+  namespace: amael-ia
+  labels:
+    app: llama-server
+    app.kubernetes.io/part-of: amael-ia
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate   # GPU única
+  selector:
+    matchLabels:
+      app: llama-server
+  template:
+    metadata:
+      labels:
+        app: llama-server
+    spec:
+      containers:
+      - name: llama-server
+        # Copia de ghcr.io/ggml-org/llama.cpp:server-cuda13-b13043 (build 13043, commit 6606b17dd).
+        # Posterior al soporte de Qwen4 (PR #33626, 3-dic-2026).
+        image: registry.richardx.dev/llama-server:b13043-cuda13
+        imagePullPolicy: IfNotPresent
+        args:
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "11434"
+        - "-m"
+        - "/ollama/blobs/sha256-6c4067ea0210d2367b2dbdd460d2dd86032a9b6e8dcbe03b83a3ea0a0a16dbee"
+        - "--mmproj"
+        - "/ollama/blobs/sha256-2e269f906eb15169ee9ce880ea649bd6d42d4964c21f8ede10d0d0efc738bcbb"
+        - "--alias"
+        - "gemma4-uncensored-amael:latest"   # el nombre que ya mandan los clientes
+        - "-ngl"
+        - "99"
+        - "-c"
+        - "131072"
+        - "-np"
+        - "2"
+        - "-fa"
+        - "on"
+        - "-ctk"
+        - "q8_0"
+        - "-ctv"
+        - "q8_0"
+        - "-no-kvu"
+        - "--jinja"
+        - "--metrics"
+        - "-t"
+        - "8"
+        - "--temp"
+        - "0.25"
+        - "--top-k"
+        - "25"
+        - "--top-p"
+        - "0.92"
+        - "--repeat-penalty"
+        - "1.05"
+        ports:
+        - containerPort: 11434
+          name: http
+        resources:
+          requests:
+            cpu: "1"
+            memory: "8Gi"
+            nvidia.com/gpu: 1
+          limits:
+            cpu: "8"
+            memory: "36Gi"   # holgura para la prueba de Qwen4-35B-A3B, que va en parte a RAM
+            nvidia.com/gpu: 1
+        volumeMounts:
+        - name: ollama
+          mountPath: /ollama
+          subPath: models
+          readOnly: true
+        - name: modelos
+          mountPath: /modelos
+          readOnly: true
+        startupProbe:          # cargar 7 GiB desde disco tarda; no matar el pod mientras carga
+          httpGet:
+            path: /health
+            port: 11434
+          periodSeconds: 5
+          failureThreshold: 120
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 11434
+          periodSeconds: 15
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 11434
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      volumes:
+      - name: ollama
+        persistentVolumeClaim:
+          claimName: ollama-pvc
+          readOnly: true
+      - name: modelos            # GGUF sueltos para pruebas (Qwen4-35B-A3B)
+        hostPath:
+          path: /home/richardx/llm-modelos
+          type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-server
+  namespace: amael-ia
+  labels:
+    app: llama-server
+    app.kubernetes.io/part-of: amael-ia
+spec:
+  selector:
+    app: llama-server
+  ports:
+  - name: http
+    port: 11434
+    targetPort: 11434
