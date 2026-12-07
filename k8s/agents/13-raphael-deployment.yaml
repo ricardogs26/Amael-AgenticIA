@@ -210,7 +210,7 @@ spec:
 
       containers:
         - name: raphael
-          image: registry.richardx.dev/raphael-service:1.1.52
+          image: registry.richardx.dev/raphael-service:1.1.54
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
