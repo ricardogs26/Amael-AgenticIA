@@ -1057,25 +1057,65 @@ def _set_cached_response(user_id: str, question: str, answer: str) -> None:
         pass
 
 
+def _mime_de_imagen(image_base64: str) -> str:
+    """Tipo de la imagen por sus primeros bytes (el data URI de /v1 lo exige). Por omisión, JPEG."""
+    import base64
+
+    try:
+        cab = base64.b64decode(image_base64[:32] + "=" * (-len(image_base64[:32]) % 4))
+    except Exception:
+        return "image/jpeg"
+    if cab.startswith(b"\x89PNG"):
+        return "image/png"
+    if cab[:4] == b"RIFF" and cab[8:12] == b"WEBP":
+        return "image/webp"
+    if cab[:3] == b"GIF":
+        return "image/gif"
+    return "image/jpeg"
+
+
 async def _analyze_image(image_base64: str, question: str) -> str:
-    """Analiza una imagen usando el modelo de visión vía API nativa de Ollama."""
+    """Analiza una imagen con el modelo de visión: por `/v1` o por la API nativa de Ollama."""
+    from agents.base.llm_factory import llm_v1_base
     from config.settings import settings
 
     def _call() -> str:
-        url = f"{settings.ollama_base_url}/api/chat"
-        payload = json.dumps({
-            "model": settings.llm_vision_model,
-            "messages": [{
-                "role": "user",
-                "content": question,
-                "images": [image_base64],
-            }],
-            "stream": False,
-        }).encode()
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
-        # Timeout largo: Ollama necesita descargar qwen2.5:14b y cargar el modelo de visión
-        with urllib.request.urlopen(req, timeout=180) as resp:  # nosec B310 — URL es OLLAMA_BASE_URL (variable de entorno interna, no input de usuario)
+        v1 = llm_v1_base()
+        if v1:
+            url = f"{v1}/chat/completions"
+            cuerpo = {
+                "model": settings.llm_vision_model,
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": question},
+                        {"type": "image_url", "image_url": {
+                            "url": f"data:{_mime_de_imagen(image_base64)};base64,{image_base64}"}},
+                    ],
+                }],
+                "stream": False,
+            }
+        else:
+            url = f"{settings.ollama_base_url}/api/chat"
+            cuerpo = {
+                "model": settings.llm_vision_model,
+                "messages": [{
+                    "role": "user",
+                    "content": question,
+                    "images": [image_base64],
+                }],
+                "stream": False,
+            }
+        req = urllib.request.Request(url, data=json.dumps(cuerpo).encode(),
+                                     headers={"Content-Type": "application/json"})
+        # Timeout largo: el modelo puede estar descargado de la VRAM y hay que cargarlo.
+        with urllib.request.urlopen(req, timeout=180) as resp:  # nosec B310 — URL de configuración interna, no input de usuario
             data = json.loads(resp.read())
-        return data.get("message", {}).get("content", "No pude interpretar la imagen.")
+        if v1:
+            opciones = data.get("choices") or [{}]
+            texto = (opciones[0].get("message") or {}).get("content")
+        else:
+            texto = data.get("message", {}).get("content")
+        return texto or "No pude interpretar la imagen."
 
     return await asyncio.to_thread(_call)

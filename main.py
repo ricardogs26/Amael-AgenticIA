@@ -576,10 +576,11 @@ def _ensure_schema() -> None:
 
 def _warmup_ollama_models() -> None:
     """
-    Envía un prompt vacío a Ollama para forzar la carga del modelo en VRAM.
+    Fuerza la carga del modelo en VRAM (prompt vacío por la API nativa, 1 token por /v1).
     Evita cold-start en el primer request real del usuario.
     P7-005.
     """
+    import json
     import os
     import urllib.request
 
@@ -589,8 +590,21 @@ def _warmup_ollama_models() -> None:
     llm_model  = os.environ.get("LLM_MODEL",       "qwen2.5:14b")
     embed_model = os.environ.get("LLM_EMBED_MODEL", "nomic-embed-text")
 
+    from agents.base.llm_factory import llm_v1_base
+
+    v1 = llm_v1_base()
+    if v1:
+        # Por /v1 no hay "prompt vacío": una respuesta de 1 token carga el modelo en Ollama
+        # y en llama-server (que ya lo tiene cargado) cuesta milisegundos.
+        chat = (llm_model, v1, "/chat/completions",
+                json.dumps({"model": llm_model, "max_tokens": 1, "reasoning_effort": "none",
+                            "messages": [{"role": "user", "content": "hola"}]}))
+    else:
+        chat = (llm_model, ollama_url, "/api/generate",
+                f'{{"model":"{llm_model}","prompt":"","stream":false}}')
+
     for model, base, endpoint, payload in [
-        (llm_model,   ollama_url, "/api/generate",   f'{{"model":"{llm_model}","prompt":"","stream":false}}'),
+        chat,
         (embed_model, embed_url,  "/api/embeddings",  f'{{"model":"{embed_model}","prompt":"warmup"}}'),
     ]:
         try:

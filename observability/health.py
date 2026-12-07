@@ -224,7 +224,12 @@ async def _check_ollama() -> ComponentHealth:
     url = os.environ.get("OLLAMA_BASE_URL", "http://ollama-service:11434")
     try:
         def _ping():
-            urllib.request.urlopen(f"{url}/api/tags", timeout=5)
+            from agents.base.llm_factory import llm_v1_base
+
+            # El componente se sigue llamando "ollama" (lo leen el panel y el watchdog),
+            # aunque por /v1 pueda ser llama-server.
+            v1 = llm_v1_base()
+            urllib.request.urlopen(f"{v1}/models" if v1 else f"{url}/api/tags", timeout=5)
         await asyncio.to_thread(_ping)
         return ComponentHealth(
             name="ollama",

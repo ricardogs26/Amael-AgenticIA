@@ -57,6 +57,19 @@ _DEEP_TIMEOUT_S = 300
 TEMPERATURA_MODELO = 0.25
 
 
+def llm_v1_base() -> str | None:
+    """URL base `/v1` si el chat va por un servidor compatible con OpenAI; None si va por la API nativa de Ollama.
+
+    Lo usan las llamadas HTTP directas (visión, precarga, salud), que no pasan por un
+    cliente de LangChain, para decidir a qué API hablarle con la misma regla que la fábrica.
+    """
+    from config.settings import settings
+
+    if settings.llm_provider.lower() == "openai" and settings.llm_base_url:
+        return settings.llm_base_url.rstrip("/")
+    return None
+
+
 def get_chat_llm(
     temperature: float | None = None,
     timeout: int = 90,
