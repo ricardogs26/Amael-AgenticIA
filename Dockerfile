@@ -33,7 +33,8 @@ RUN mkdir -p core config observability security storage \
 
 # Instalar dependencias base + extras SRE + docs en el venv, con las versiones
 # exactas de requirements-lock.txt: sin él, cada build resolvía versiones nuevas
-# (el 7-dic-2026 qdrant-client bajó de 1.20.0 a 1.15.1 sin que nadie lo pidiera).
+# (el 7-dic-2026 qdrant-client bajó de 1.20.0 a 1.15.1 sin que nadie lo pidiera;
+# el candado lo regresa a 1.20.0).
 RUN pip install --upgrade pip setuptools wheel && \
     pip install --no-cache-dir -c requirements-lock.txt ".[sre,docs]"
 

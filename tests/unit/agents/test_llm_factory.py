@@ -112,9 +112,18 @@ def test_openai_sin_reasoning_no_manda_effort(openai):
     assert "reasoning_effort" not in _cuerpo(get_chat_llm(reasoning=True))
 
 
-def test_openai_json_pide_response_format(openai):
-    assert _cuerpo(get_chat_llm(fmt="json"))["response_format"] == {"type": "json_object"}
-    assert "response_format" not in _cuerpo(get_chat_llm())
+def test_openai_json_pide_response_format_en_el_cuerpo(openai):
+    """En el cuerpo y no como argumento del modelo: así el stream conserva el conteo de tokens."""
+    llm = get_chat_llm(fmt="json")
+    assert llm.extra_body == {"response_format": {"type": "json_object"}}
+    assert "response_format" not in _cuerpo(llm) and not llm.model_kwargs
+    assert get_chat_llm().extra_body is None
+
+
+def test_openai_va_por_stream_con_conteo_de_tokens(openai):
+    """Como el cliente nativo: el timeout cuenta el silencio entre fragmentos, no la respuesta entera."""
+    llm = get_chat_llm()
+    assert llm.streaming is True and llm.stream_usage is True
 
 
 def test_openai_max_tokens_viaja_como_max_tokens(openai):
@@ -146,23 +155,29 @@ def test_openai_la_peticion_real_lleva_lo_traducido(openai, monkeypatch, setting
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
     recibido: dict = {}
-    respuesta = {
-        "id": "x", "object": "chat.completion", "created": 0, "model": "modelo-local",
-        "choices": [{"index": 0, "finish_reason": "stop",
-                     "message": {"role": "assistant", "content": '{"ok": true}'}}],
-        "usage": {"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 9},
-    }
+
+    def trozo(delta=None, fin=None, uso=None):
+        d = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "modelo-local",
+             "choices": [] if delta is None and fin is None else
+                        [{"index": 0, "delta": delta or {}, "finish_reason": fin}]}
+        if uso:
+            d["usage"] = uso
+        return f"data: {json.dumps(d)}\n\n"
+
+    flujo = (trozo({"role": "assistant", "content": '{"ok":'}) + trozo({"content": " true}"})
+             + trozo({}, fin="stop")
+             + trozo(uso={"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 9})
+             + "data: [DONE]\n\n").encode()
 
     class Falso(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
             recibido["ruta"] = self.path
             recibido["cuerpo"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            datos = json.dumps(respuesta).encode()
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(datos)))
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(flujo)))
             self.end_headers()
-            self.wfile.write(datos)
+            self.wfile.write(flujo)
 
         def log_message(self, *a):
             pass
@@ -182,6 +197,7 @@ def test_openai_la_peticion_real_lleva_lo_traducido(openai, monkeypatch, setting
     assert cuerpo["response_format"] == {"type": "json_object"}
     assert "keep_alive" not in cuerpo
     assert cuerpo["model"] == "modelo-local" and cuerpo["temperature"] == 0
+    assert cuerpo["stream"] is True and cuerpo["stream_options"] == {"include_usage": True}
     assert r.content == '{"ok": true}' and r.usage_metadata["output_tokens"] == 4
 
 

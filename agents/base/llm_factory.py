@@ -156,18 +156,25 @@ def _build_chat_llm(
         # Camino para servidores locales compatibles con OpenAI (el `/v1` de Ollama,
         # llama-server). Traduce los mismos parámetros que el camino nativo:
         #   reasoning=False → reasoning_effort="none" (en `/v1`, Ollama ignora `think`).
-        #   fmt="json"      → response_format json_object.
+        #   fmt="json"      → response_format json_object, en el cuerpo.
         #   max_tokens      → `max_tokens` en el cuerpo. ChatOpenAI manda
         #                     `max_completion_tokens`, que Ollama ignora: medido el
         #                     7-dic-2026, un tope de 8 generó 194 tokens.
         #   keep_alive      → no existe en `/v1`; se ignora.
         # max_retries=0: el cliente nativo no reintenta y los llamadores ya manejan
         # el timeout; con reintentos, un timeout de 90 s se volvería de 270 s.
+        # streaming=True: el cliente nativo recibe por fragmentos y su timeout solo
+        # cuenta el silencio entre ellos. Sin stream, `/v1` corta la respuesta completa
+        # al llegar al límite (medido el 7-dic-2026: timeout=2 → nativo termina en
+        # 32.6 s, `/v1` sin stream corta a los 2.0 s). Con stream se comportan igual.
+        # stream_usage=True conserva el conteo de tokens (`usage_metadata`).
         kwargs: dict[str, Any] = dict(
             model=model,
             temperature=temperature,
             timeout=timeout,
             max_retries=0,
+            streaming=True,
+            stream_usage=True,
             # Los servidores locales no piden llave, pero el cliente exige una.
             api_key=settings.llm_api_key or "sin-llave",
         )
@@ -180,10 +187,16 @@ def _build_chat_llm(
         kwargs["base_url"] = base_url
         if reasoning is False:
             kwargs["reasoning_effort"] = "none"
+        # Los dos van en el cuerpo. `response_format` como argumento del modelo manda
+        # la llamada por otro camino de langchain que, con stream, pierde el conteo
+        # de tokens (medido: usage_metadata None en 4 de 4).
+        cuerpo: dict[str, Any] = {}
         if fmt == "json":
-            kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
+            cuerpo["response_format"] = {"type": "json_object"}
         if max_tokens is not None:
-            kwargs["extra_body"] = {"max_tokens": max_tokens}
+            cuerpo["max_tokens"] = max_tokens
+        if cuerpo:
+            kwargs["extra_body"] = cuerpo
         return ChatOpenAI(**kwargs)
 
     elif provider == "groq":
