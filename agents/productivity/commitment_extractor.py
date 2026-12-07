@@ -29,7 +29,6 @@ from datetime import date, datetime, timedelta
 
 logger = logging.getLogger("agents.productivity.commitment_extractor")
 
-_OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://ollama-service:11434")
 _MODEL           = os.environ.get("LLM_MODEL", "qwen3.5:9b")
 _LLM_TIMEOUT_S   = int(os.environ.get("COMMITMENT_LLM_TIMEOUT_S", "120"))
 MAX_DAYS_AHEAD   = int(os.environ.get("COMMITMENT_MAX_DAYS_AHEAD", "60"))
@@ -78,15 +77,19 @@ def format_emails_for_llm(emails: list[dict], today: date) -> str:
     return "\n".join(lineas)
 
 
+def _get_llm():
+    """Cliente JSON del extractor (la fábrica lo cachea por parámetros)."""
+    from agents.base.llm_factory import get_chat_llm
+
+    return get_chat_llm(temperature=0.0, timeout=_LLM_TIMEOUT_S, reasoning=False,
+                        fmt="json", model=_MODEL)
+
+
 def extract_commitment_fields(emails: list[dict], today: date) -> dict:
     """Llama al LLM en modo JSON. Bloqueante — el llamador lo manda a un hilo."""
     from langchain_core.messages import HumanMessage, SystemMessage
-    from langchain_ollama import ChatOllama
 
-    llm = ChatOllama(
-        model=_MODEL, base_url=_OLLAMA_BASE_URL, temperature=0.0,
-        reasoning=False, format="json", client_kwargs={"timeout": _LLM_TIMEOUT_S},
-    )
+    llm = _get_llm()
     resp = llm.invoke([SystemMessage(content=_SYSTEM),
                        HumanMessage(content=format_emails_for_llm(emails, today))])
     raw = resp.content if isinstance(resp.content, str) else str(resp.content)

@@ -29,7 +29,6 @@ from core.agent_base import AgentResult, BaseAgent
 
 logger = logging.getLogger("agents.cassiel")
 
-_OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://ollama-service:11434")
 _MODEL           = os.environ.get("LLM_MODEL", "qwen3:14b")
 _LLM_TIMEOUT_S   = int(os.environ.get("SCHEDULER_LLM_TIMEOUT_S", "60"))
 
@@ -242,6 +241,14 @@ def pop_followup(user: str) -> dict | None:
         return None
 
 
+def _get_llm():
+    """Cliente JSON del scheduler (qwen3: sin thinking; la fábrica lo cachea)."""
+    from agents.base.llm_factory import get_chat_llm
+
+    return get_chat_llm(temperature=0.1, timeout=_LLM_TIMEOUT_S, reasoning=False,
+                        fmt="json", model=_MODEL)
+
+
 @AgentRegistry.register
 class CassielAgent(BaseAgent):
     """Cassiel — recordatorios y tareas programadas por chat."""
@@ -312,17 +319,9 @@ class CassielAgent(BaseAgent):
 
     def _parse_intent(self, query: str, tz_name: str, extra_context: str | None = None) -> dict:
         from langchain_core.messages import HumanMessage, SystemMessage
-        from langchain_ollama import ChatOllama
 
         ahora = datetime.now(ZoneInfo(tz_name))
-        llm = ChatOllama(
-            model=_MODEL,
-            base_url=_OLLAMA_BASE_URL,
-            temperature=0.1,
-            reasoning=False,          # qwen3: sin thinking dentro del contenido
-            format="json",            # Ollama fuerza JSON válido en runtime
-            client_kwargs={"timeout": _LLM_TIMEOUT_S},
-        )
+        llm = _get_llm()
         contexto = (
             f"Ahora es {ahora.strftime('%A %Y-%m-%d %H:%M')} en {tz_name}.\n"
             f"Petición del usuario: {query}"

@@ -21,6 +21,9 @@ for _k, _v in {
 from agents.base import llm_factory  # noqa: E402
 from agents.executor import batch_runner  # noqa: E402
 from agents.planner import agent as planner_agent  # noqa: E402
+from agents.productivity import commitment_extractor, event_extractor  # noqa: E402
+from agents.reception import receptionist  # noqa: E402
+from agents.scheduler import agent as scheduler_agent  # noqa: E402
 from agents.supervisor import quality_scorer  # noqa: E402
 from orchestration import fast_chat  # noqa: E402
 
@@ -92,4 +95,40 @@ def test_los_singletons_se_conservan():
     "orchestration/fast_chat.py",
 ])
 def test_fuente_sin_langchain_ollama(rel):
+    assert "langchain_ollama" not in (RAIZ / rel).read_text()
+
+
+# ── Extractores con JSON ────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("mod, temperatura, timeout, modelo", [
+    (commitment_extractor, 0.0, "_LLM_TIMEOUT_S", "_MODEL"),
+    (event_extractor, 0.0, "_LLM_TIMEOUT_S", "_MODEL"),
+    (scheduler_agent, 0.1, "_LLM_TIMEOUT_S", "_MODEL"),
+])
+def test_extractores_json_usan_valores_de_hoy(settings, mod, temperatura, timeout, modelo):
+    llm = mod._get_llm()
+    assert llm.model == getattr(mod, modelo)
+    assert llm.base_url == settings.ollama_base_url
+    assert llm.temperature == temperatura
+    assert llm.reasoning is False
+    assert llm.format == "json"
+    assert llm.client_kwargs == {"timeout": getattr(mod, timeout)}
+
+
+def test_recepcionista_usa_modelo_rapido_en_json(settings):
+    llm = receptionist._get_llm()
+    assert llm.model == settings.llm_model_fast
+    assert llm.base_url == settings.ollama_base_url
+    assert llm.temperature == 0.3 and llm.reasoning is False
+    assert llm.format == "json"
+    assert llm.client_kwargs == {"timeout": receptionist.LLM_TIMEOUT_S}
+
+
+@pytest.mark.parametrize("rel", [
+    "agents/productivity/commitment_extractor.py",
+    "agents/productivity/event_extractor.py",
+    "agents/reception/receptionist.py",
+    "agents/scheduler/agent.py",
+])
+def test_fuente_extractores_sin_langchain_ollama(rel):
     assert "langchain_ollama" not in (RAIZ / rel).read_text()

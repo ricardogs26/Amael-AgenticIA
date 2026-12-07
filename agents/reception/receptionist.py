@@ -163,20 +163,19 @@ def silence(phone: str) -> None:
 
 # ── LLM ───────────────────────────────────────────────────────────────────────
 
-def _ask_llm(lead: Lead, history: list[tuple[str, str]], text: str) -> str:
-    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-    from langchain_ollama import ChatOllama
-
+def _get_llm():
+    """Cliente JSON del recepcionista (modelo rápido; la fábrica lo cachea)."""
+    from agents.base.llm_factory import get_chat_llm
     from config.settings import settings
 
-    llm = ChatOllama(
-        model=settings.llm_model_fast,
-        base_url=settings.ollama_base_url,
-        temperature=0.3,
-        reasoning=False,
-        format="json",
-        client_kwargs={"timeout": LLM_TIMEOUT_S},
-    )
+    return get_chat_llm(temperature=0.3, timeout=LLM_TIMEOUT_S, reasoning=False,
+                        fmt="json", model=settings.llm_model_fast)
+
+
+def _ask_llm(lead: Lead, history: list[tuple[str, str]], text: str) -> str:
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+    llm = _get_llm()
     from knowledge.service import consultar_publico
 
     captured = {f: getattr(lead, f) for f in storage.FIELDS}
