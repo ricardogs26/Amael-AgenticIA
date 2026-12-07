@@ -6,7 +6,11 @@ metadata:
 data:
   # ── LLM Provider ──────────────────────────────────────────────────────────
   # Valores válidos: ollama | openai | groq | gemini | anthropic
-  LLM_PROVIDER:    "ollama"
+  # B3 (7-dic-2026): el chat va por /v1 del mismo Ollama (paso previo a llama-server).
+  # Embeddings, visión y la precarga siguen por la API nativa (OLLAMA_*).
+  # Rollback: LLM_PROVIDER "ollama", aplicar y reiniciar el deployment.
+  LLM_PROVIDER:    "openai"
+  LLM_BASE_URL:    "http://ollama-service:11434/v1"
   # 12-ago-2026: qwen3:14b → qwen3.5:9b. Medido en esta GPU (misma metodología
   # del baseline 5-ago): decode 99.6 tok/s (era 64), prefill 3,960 tok/s (era
   # 2,500), 5.4 GiB VRAM 100% GPU (era 9.7 — quedan ~6 GiB libres), sonda de
@@ -26,7 +30,6 @@ data:
   # Además keep_alive=-1 ancla ahora un modelo que sí cabe solo.
   # Revertir = volver a poner "qwen3:1.7b" y hacer rollout.
   LLM_MODEL_FAST:  "gemma4-uncensored-amael:latest"
-  # LLM_BASE_URL:  ""   # URL base opcional (OpenAI-compatible / llm-adapter)
   # LLM_API_KEY se configura en Secret, no aquí
 
   # ── Embeddings ─────────────────────────────────────────────────────────────

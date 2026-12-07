@@ -130,6 +130,17 @@ class LLMSkill(BaseSkill):
                         base = settings.llm_model.split(":")[0]
                         return any(base in m for m in models)
                     return False
+                elif settings.llm_provider == "openai" and settings.llm_base_url:
+                    # Servidor local compatible (el /v1 de Ollama, llama-server): se pregunta
+                    # la lista de modelos. Sin esta rama, cada revisión de salud hacía una
+                    # generación real ("ping") en la GPU.
+                    import requests as _req
+                    resp = _req.get(f"{settings.llm_base_url.rstrip('/')}/models", timeout=5)
+                    if resp.status_code == 200:
+                        ids = [m.get("id", "") for m in resp.json().get("data", [])]
+                        base = settings.llm_model.split(":")[0]
+                        return any(base in m for m in ids)
+                    return False
                 else:
                     llm = _get_llm()
                     result = llm.invoke("ping")
