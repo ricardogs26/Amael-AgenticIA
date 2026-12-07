@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,14 +22,21 @@ from agents.base import llm_factory  # noqa: E402
 from agents.executor import batch_runner  # noqa: E402
 from agents.planner import agent as planner_agent  # noqa: E402
 from agents.supervisor import quality_scorer  # noqa: E402
-from config.settings import settings  # noqa: E402
 from orchestration import fast_chat  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[3]
 
 
+@pytest.fixture
+def settings():
+    """El objeto vigente: otros tests recargan config.settings y dejan viejo un import directo."""
+    import config.settings  # noqa: F401
+
+    return sys.modules["config.settings"].settings
+
+
 @pytest.fixture(autouse=True)
-def _singletons_limpios(monkeypatch):
+def _singletons_limpios(monkeypatch, settings):
     llm_factory._chat_cache.clear()
     monkeypatch.setattr(settings, "llm_provider", "ollama")
     monkeypatch.setattr(planner_agent, "_llm", None)
@@ -39,7 +47,7 @@ def _singletons_limpios(monkeypatch):
     llm_factory._chat_cache.clear()
 
 
-def test_planner_usa_valores_de_hoy():
+def test_planner_usa_valores_de_hoy(settings):
     llm = planner_agent._get_llm()
     assert llm.model == settings.llm_model
     assert llm.base_url == settings.ollama_base_url
@@ -48,7 +56,7 @@ def test_planner_usa_valores_de_hoy():
     assert not llm.format  # ChatOllama no fija format por omisión
 
 
-def test_executor_razona_por_omision():
+def test_executor_razona_por_omision(settings):
     llm = batch_runner._get_llm_reasoning()
     assert llm.model == settings.llm_model
     assert llm.base_url == settings.ollama_base_url
@@ -56,7 +64,7 @@ def test_executor_razona_por_omision():
     assert llm.client_kwargs == {"timeout": batch_runner._LLM_REASONING_TIMEOUT}
 
 
-def test_supervisor_temperatura_cero():
+def test_supervisor_temperatura_cero(settings):
     llm = quality_scorer._get_llm()
     assert llm.model == settings.llm_model
     assert llm.base_url == settings.ollama_base_url
@@ -64,7 +72,7 @@ def test_supervisor_temperatura_cero():
     assert llm.client_kwargs == {"timeout": 60}
 
 
-def test_fast_chat_modelo_chico():
+def test_fast_chat_modelo_chico(settings):
     llm = fast_chat._get_fast_llm()
     assert (llm.model, llm.num_predict, llm.keep_alive) == (settings.llm_model_fast, 512, -1)
     assert llm.temperature == 0.6 and llm.reasoning is False

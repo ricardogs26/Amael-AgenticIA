@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
@@ -18,11 +19,18 @@ for _k, _v in {
 
 from agents.base import llm_factory  # noqa: E402
 from agents.base.llm_factory import get_chat_llm  # noqa: E402
-from config.settings import settings  # noqa: E402
+
+
+@pytest.fixture
+def settings():
+    """El objeto vigente: otros tests recargan config.settings y dejan viejo un import directo."""
+    import config.settings  # noqa: F401
+
+    return sys.modules["config.settings"].settings
 
 
 @pytest.fixture(autouse=True)
-def _cache_limpia(monkeypatch):
+def _cache_limpia(monkeypatch, settings):
     llm_factory._chat_cache.clear()
     monkeypatch.setattr(settings, "llm_provider", "ollama")
     yield
@@ -34,7 +42,7 @@ def test_model_override():
     assert llm.model == "otro:1b"
 
 
-def test_sin_model_usa_el_de_settings(monkeypatch):
+def test_sin_model_usa_el_de_settings(monkeypatch, settings):
     monkeypatch.setattr(settings, "llm_model", "base:9b")
     assert get_chat_llm().model == "base:9b"
 
@@ -55,7 +63,7 @@ def test_la_cache_distingue_los_parametros_nuevos():
     assert get_chat_llm(max_tokens=512) is get_chat_llm(max_tokens=512)
 
 
-def test_tier_profundo_ignora_model(monkeypatch):
+def test_tier_profundo_ignora_model(monkeypatch, settings):
     monkeypatch.setattr(settings, "ollama_deep_url", "http://cpu:11434")
     monkeypatch.setattr(settings, "llm_model_deep", "profundo:30b")
     llm = get_chat_llm(tier="deep", model="otro:1b", timeout=120)
