@@ -50,8 +50,8 @@ def _get_llm() -> Any:
         # reasoning=False: Gemma razona por defecto, 10-40 s contra 0.6 s.
         _llm = get_chat_llm(temperature=TEMPERATURA_MODELO, timeout=60, reasoning=False)
         logger.info(
-            f"[planner] LLM inicializado: "
-            f"{settings.llm_model} @ {settings.ollama_base_url}"
+            f"[planner] LLM inicializado: {settings.llm_model} "
+            f"(provider={settings.llm_provider})"
         )
     return _llm
 

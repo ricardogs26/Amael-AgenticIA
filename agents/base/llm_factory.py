@@ -171,8 +171,13 @@ def _build_chat_llm(
             # Los servidores locales no piden llave, pero el cliente exige una.
             api_key=settings.llm_api_key or "sin-llave",
         )
-        if base_url:
-            kwargs["base_url"] = base_url
+        # Sin URL, ChatOpenAI mandaría cada prompt a api.openai.com (con datos de
+        # los usuarios) y solo después regresaría un 401. Mejor fallar aquí.
+        if not base_url:
+            raise ValueError(
+                "LLM_PROVIDER=openai requiere LLM_BASE_URL (p. ej. http://ollama-service:11434/v1)"
+            )
+        kwargs["base_url"] = base_url
         if reasoning is False:
             kwargs["reasoning_effort"] = "none"
         if fmt == "json":

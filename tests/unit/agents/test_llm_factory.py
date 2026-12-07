@@ -124,9 +124,65 @@ def test_openai_max_tokens_viaja_como_max_tokens(openai):
     assert get_chat_llm().extra_body is None
 
 
-def test_openai_ignora_keep_alive(openai):
-    llm = get_chat_llm(keep_alive=-1)
-    assert "keep_alive" not in _cuerpo(llm) and not llm.extra_body
+def test_openai_sin_url_falla_en_vez_de_salir_a_internet(openai, monkeypatch, settings):
+    monkeypatch.setattr(settings, "llm_base_url", None)
+    with pytest.raises(ValueError, match="LLM_BASE_URL"):
+        get_chat_llm()
+
+
+def test_ollama_no_usa_llm_base_url(monkeypatch, settings):
+    monkeypatch.setattr(settings, "llm_base_url", "http://servidor-local:8080/v1")
+    llm = get_chat_llm()
+    assert type(llm).__name__ == "ChatOllama" and llm.base_url == settings.ollama_base_url
+
+
+def test_openai_la_peticion_real_lleva_lo_traducido(openai, monkeypatch, settings):
+    """Lo que sale por el cable: `max_tokens` (no `max_completion_tokens`), effort y formato.
+
+    Contra un servidor HTTP local y no con respx: el SDK de openai usa httpx2, que respx no intercepta.
+    """
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    recibido: dict = {}
+    respuesta = {
+        "id": "x", "object": "chat.completion", "created": 0, "model": "modelo-local",
+        "choices": [{"index": 0, "finish_reason": "stop",
+                     "message": {"role": "assistant", "content": '{"ok": true}'}}],
+        "usage": {"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 9},
+    }
+
+    class Falso(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            recibido["ruta"] = self.path
+            recibido["cuerpo"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            datos = json.dumps(respuesta).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(datos)))
+            self.end_headers()
+            self.wfile.write(datos)
+
+        def log_message(self, *a):
+            pass
+
+    servidor = HTTPServer(("127.0.0.1", 0), Falso)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(settings, "llm_base_url", f"http://127.0.0.1:{servidor.server_port}/v1")
+        r = get_chat_llm(temperature=0, timeout=10, reasoning=False, fmt="json", max_tokens=512,
+                         keep_alive=-1).invoke("hola")
+    finally:
+        servidor.shutdown()
+    cuerpo = recibido["cuerpo"]
+    assert recibido["ruta"] == "/v1/chat/completions"
+    assert cuerpo["max_tokens"] == 512 and "max_completion_tokens" not in cuerpo
+    assert cuerpo["reasoning_effort"] == "none"
+    assert cuerpo["response_format"] == {"type": "json_object"}
+    assert "keep_alive" not in cuerpo
+    assert cuerpo["model"] == "modelo-local" and cuerpo["temperature"] == 0
+    assert r.content == '{"ok": true}' and r.usage_metadata["output_tokens"] == 4
 
 
 def test_openai_model_override(openai):
