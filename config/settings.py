@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     )
     embed_api_key: str | None = Field(default=None, alias="EMBED_API_KEY")
     llm_api_key: str | None = Field(default=None, alias="LLM_API_KEY")
+    # URL base del servidor compatible con OpenAI (`…/v1`) cuando LLM_PROVIDER=openai:
+    # el `/v1` de Ollama hoy, llama-server después. Sin ella ChatOpenAI iría a api.openai.com.
+    llm_base_url: str | None = Field(default=None, alias="LLM_BASE_URL")
     llm_model: str = Field(
         default="qwen2.5:14b",
         alias="LLM_MODEL",

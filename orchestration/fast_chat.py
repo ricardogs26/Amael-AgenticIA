@@ -41,7 +41,7 @@ _SYSTEM_PROMPT = (
 
 
 def _get_fast_llm():
-    """Singleton del modelo chico. keep_alive=-1 lo mantiene en VRAM; think=False
+    """Singleton del modelo chico. keep_alive=-1 lo mantiene en VRAM; reasoning=False
     evita el modo thinking de qwen3 (que bloquearía la llamada generando <think>)."""
     global _fast_llm
     if _fast_llm is None:
@@ -58,7 +58,7 @@ def _get_fast_llm():
                 )
                 logger.info(
                     f"[fast_chat] LLM rápido: model={settings.llm_model_fast} "
-                    f"keep_alive=-1 think=False"
+                    f"keep_alive=-1 sin razonar"
                 )
     return _fast_llm
 

@@ -20,7 +20,7 @@ RUN python -m venv /venv
 ENV PATH="/venv/bin:$PATH"
 
 # Copiar solo pyproject.toml primero para cachear la capa de dependencias
-COPY pyproject.toml .
+COPY pyproject.toml requirements-lock.txt ./
 
 # setuptools.packages.find escanea el filesystem; crear stubs mínimos para que
 # pueda resolver la metadata del proyecto sin necesitar el código real.
@@ -31,9 +31,11 @@ RUN mkdir -p core config observability security storage \
       touch $d/__init__.py; \
     done
 
-# Instalar dependencias base + extras SRE + docs en el venv
+# Instalar dependencias base + extras SRE + docs en el venv, con las versiones
+# exactas de requirements-lock.txt: sin él, cada build resolvía versiones nuevas
+# (el 7-dic-2026 qdrant-client bajó de 1.20.0 a 1.15.1 sin que nadie lo pidiera).
 RUN pip install --upgrade pip setuptools wheel && \
-    pip install --no-cache-dir ".[sre,docs]"
+    pip install --no-cache-dir -c requirements-lock.txt ".[sre,docs]"
 
 
 # ── Stage 2: runtime ──────────────────────────────────────────────────────────

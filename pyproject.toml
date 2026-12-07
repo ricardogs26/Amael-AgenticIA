@@ -22,11 +22,12 @@ dependencies = [
     "requests>=2.31.0",
     "pyyaml>=6.0",
 
-    # LangChain + LangGraph (Ollama — proveedor único activo)
+    # LangChain + LangGraph. Las versiones exactas viven en requirements-lock.txt
     "langchain>=0.2.0",
     "langchain-community>=0.2.0",
     "langchain-core>=0.2.0",
     "langchain-ollama>=0.1.0",
+    "langchain-openai>=1.8.0",   # camino /v1: Ollama hoy, llama-server después
     "langchain-qdrant>=0.1.0",
     "langchain-text-splitters>=0.2.0",
     "langgraph>=0.1.0",

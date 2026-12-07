@@ -76,9 +76,9 @@ _LLM_REASONING_TIMEOUT = 90  # segundos — evita thread starvation si Ollama es
 def _get_llm_reasoning() -> Any:
     global _llm_reasoning
     if _llm_reasoning is None:
-        from agents.base.llm_factory import get_chat_llm
+        from agents.base.llm_factory import TEMPERATURA_MODELO, get_chat_llm
         # 0.25 explícito: es la temperatura del Modelfile (la fábrica usaría 0.7).
-        _llm_reasoning = get_chat_llm(temperature=0.25, timeout=_LLM_REASONING_TIMEOUT)
+        _llm_reasoning = get_chat_llm(temperature=TEMPERATURA_MODELO, timeout=_LLM_REASONING_TIMEOUT)
     return _llm_reasoning
 
 

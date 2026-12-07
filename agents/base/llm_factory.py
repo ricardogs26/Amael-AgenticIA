@@ -3,7 +3,7 @@ LLMFactory — único punto de construcción de instancias LLM y Embeddings.
 
 Providers chat soportados:
   ollama     → ChatOllama    (default — requiere OLLAMA_BASE_URL)
-  openai     → ChatOpenAI    (requiere LLM_API_KEY; compatible con llm-adapter)
+  openai     → ChatOpenAI    (servidor compatible en LLM_BASE_URL: `/v1` de Ollama o llama-server)
   groq       → ChatGroq      (requiere LLM_API_KEY)
   gemini     → ChatGoogleGenerativeAI (requiere LLM_API_KEY)
   anthropic  → ChatAnthropic (requiere LLM_API_KEY)
@@ -37,7 +37,7 @@ from typing import Any
 
 logger = logging.getLogger("agents.base.llm_factory")
 
-# Cache de instancias: (provider, model, temperature, timeout) → BaseChatModel
+# Cache de instancias: una por combinación de argumentos (ver `key` en get_chat_llm).
 _chat_cache: dict[tuple, Any] = {}
 _chat_lock = threading.Lock()
 
@@ -50,6 +50,11 @@ _embed_lock = threading.Lock()
 # carga en frío desde disco toma ~28.6 s, así que los 90 s de la ruta normal se
 # quedan cortos para cualquier generación mediana.
 _DEEP_TIMEOUT_S = 300
+
+# Temperatura que fija el Modelfile de producción. Los sitios que antes no pasaban
+# ninguna (y por eso corrían con esta) la piden explícita: sin argumento, la fábrica
+# usa 0.7. llama-server no lee Modelfile, así que el valor tiene que viajar en la llamada.
+TEMPERATURA_MODELO = 0.25
 
 
 def get_chat_llm(
@@ -78,10 +83,11 @@ def get_chat_llm(
         fmt:         `"json"` fuerza salida JSON del modelo.
         model:       Modelo a usar. None usa `settings.llm_model`. Se ignora si el
                      tier "deep" está activo (ese tier fija su propio modelo).
-        max_tokens:  Tope de tokens generados (Ollama: `num_predict`). None no lo
-                     manda. Los proveedores que no son ollama lo ignoran por ahora.
+        max_tokens:  Tope de tokens generados (Ollama: `num_predict`; openai:
+                     `max_tokens` en el cuerpo). None no lo manda. groq, gemini y
+                     anthropic lo ignoran.
         keep_alive:  Cuánto mantiene Ollama el modelo en memoria (p. ej. -1 o "5m").
-                     None no lo manda. Los demás proveedores lo ignoran por ahora.
+                     None no lo manda. Solo existe en el camino nativo de Ollama.
         tier:        "default" → instancia GPU (ruta interactiva).
                      "deep"    → instancia ollama-cpu, para trabajo asíncrono que
                                  no debe desalojar el modelo interactivo de la
@@ -95,7 +101,8 @@ def get_chat_llm(
 
     provider = settings.llm_provider.lower()
     model = model or settings.llm_model
-    base_url = settings.ollama_base_url
+    # Con provider openai la URL es la del servidor compatible (LLM_BASE_URL).
+    base_url = settings.llm_base_url if provider == "openai" else settings.ollama_base_url
 
     if tier == "deep":
         if settings.ollama_deep_url and settings.llm_model_deep:
@@ -146,14 +153,32 @@ def _build_chat_llm(
     if provider == "openai":
         from langchain_openai import ChatOpenAI
 
+        # Camino para servidores locales compatibles con OpenAI (el `/v1` de Ollama,
+        # llama-server). Traduce los mismos parámetros que el camino nativo:
+        #   reasoning=False → reasoning_effort="none" (en `/v1`, Ollama ignora `think`).
+        #   fmt="json"      → response_format json_object.
+        #   max_tokens      → `max_tokens` en el cuerpo. ChatOpenAI manda
+        #                     `max_completion_tokens`, que Ollama ignora: medido el
+        #                     7-dic-2026, un tope de 8 generó 194 tokens.
+        #   keep_alive      → no existe en `/v1`; se ignora.
+        # max_retries=0: el cliente nativo no reintenta y los llamadores ya manejan
+        # el timeout; con reintentos, un timeout de 90 s se volvería de 270 s.
         kwargs: dict[str, Any] = dict(
             model=model,
             temperature=temperature,
             timeout=timeout,
-            api_key=settings.llm_api_key,
+            max_retries=0,
+            # Los servidores locales no piden llave, pero el cliente exige una.
+            api_key=settings.llm_api_key or "sin-llave",
         )
-        if settings.llm_base_url:
-            kwargs["base_url"] = settings.llm_base_url
+        if base_url:
+            kwargs["base_url"] = base_url
+        if reasoning is False:
+            kwargs["reasoning_effort"] = "none"
+        if fmt == "json":
+            kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
+        if max_tokens is not None:
+            kwargs["extra_body"] = {"max_tokens": max_tokens}
         return ChatOpenAI(**kwargs)
 
     elif provider == "groq":

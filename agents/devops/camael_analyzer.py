@@ -113,9 +113,7 @@ def _get_analyzer_llm():
             max_tokens=4096,  # suficiente para JSON + reasoning sin truncar
         )
         logger.info(
-            f"[camael_analyzer] LLM analyzer: model={_analyzer_llm.model} "
-            f"base_url={_analyzer_llm.base_url} reasoning=False num_predict=4096 "
-            f"timeout={_analyzer_llm.client_kwargs['timeout']}s"
+            "[camael_analyzer] LLM analyzer listo: sin razonar, tope de 4096 tokens"
         )
     return _analyzer_llm
 

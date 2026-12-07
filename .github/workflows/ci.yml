@@ -62,7 +62,7 @@ jobs:
         run: pip install pip-audit "setuptools>=83.0.0" --quiet
 
       - name: Instalar dependencias del proyecto
-        run: pip install -e ".[all]" --quiet
+        run: pip install -c requirements-lock.txt -e ".[all]" --quiet
 
       - name: Scan de vulnerabilidades en dependencias
         # Sin ignores desde el 6-oct-2026: la migración python-jose → PyJWT
@@ -147,7 +147,7 @@ jobs:
         # .[all] y no .[dev]: apscheduler vive en el extra sre y el scheduler
         # conversacional lo importa — con .[dev] los tests de Cassiel caen con
         # ModuleNotFoundError (4º intento del 7-ago).
-        run: pip install -e ".[all]" --quiet
+        run: pip install -c requirements-lock.txt -e ".[all]" --quiet
 
       - name: Lint (ruff)
         run: ruff check . --output-format=github

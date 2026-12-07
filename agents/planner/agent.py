@@ -44,11 +44,11 @@ _llm: Any = None
 def _get_llm() -> Any:
     global _llm
     if _llm is None:
-        from agents.base.llm_factory import get_chat_llm
+        from agents.base.llm_factory import TEMPERATURA_MODELO, get_chat_llm
         from config.settings import settings
         # 0.25 explícito: es la temperatura del Modelfile (la fábrica usaría 0.7).
         # reasoning=False: Gemma razona por defecto, 10-40 s contra 0.6 s.
-        _llm = get_chat_llm(temperature=0.25, timeout=60, reasoning=False)
+        _llm = get_chat_llm(temperature=TEMPERATURA_MODELO, timeout=60, reasoning=False)
         logger.info(
             f"[planner] LLM inicializado: "
             f"{settings.llm_model} @ {settings.ollama_base_url}"

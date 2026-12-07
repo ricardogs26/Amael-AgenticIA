@@ -69,14 +69,13 @@ def _get_postmortem_llm():
     """
     global _postmortem_llm
     if _postmortem_llm is None:
-        from agents.base.llm_factory import get_chat_llm
+        from agents.base.llm_factory import TEMPERATURA_MODELO, get_chat_llm
 
         # 0.25 = la temperatura del Modelfile, que es la que corría sin pasar
         # ninguna; la fábrica por omisión usaría 0.7.
-        _postmortem_llm = get_chat_llm(temperature=0.25, timeout=POSTMORTEM_TIMEOUT_S)
+        _postmortem_llm = get_chat_llm(temperature=TEMPERATURA_MODELO, timeout=POSTMORTEM_TIMEOUT_S)
         logger.info(
-            f"[reporter] LLM de postmortems: model={_postmortem_llm.model} "
-            f"base_url={_postmortem_llm.base_url} timeout={POSTMORTEM_TIMEOUT_S}s"
+            f"[reporter] LLM de postmortems listo: timeout={POSTMORTEM_TIMEOUT_S}s"
         )
     return _postmortem_llm
 

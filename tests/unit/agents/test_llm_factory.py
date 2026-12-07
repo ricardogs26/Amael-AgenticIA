@@ -69,3 +69,83 @@ def test_tier_profundo_ignora_model(monkeypatch, settings):
     llm = get_chat_llm(tier="deep", model="otro:1b", timeout=120)
     assert llm.model == "profundo:30b" and llm.base_url == "http://cpu:11434"
     assert llm.client_kwargs == {"timeout": 300}
+
+
+# ── Camino openai (`/v1` de Ollama o llama-server) ────────────────────────────
+
+@pytest.fixture
+def openai(monkeypatch, settings):
+    pytest.importorskip("langchain_openai")
+    monkeypatch.setattr(settings, "llm_provider", "openai")
+    monkeypatch.setattr(settings, "llm_base_url", "http://servidor-local:8080/v1")
+    monkeypatch.setattr(settings, "llm_api_key", None)
+    monkeypatch.setattr(settings, "llm_model", "modelo-local")
+
+
+def _cuerpo(llm) -> dict:
+    """Lo que viajaría en la petición, sin los mensajes."""
+    cuerpo = dict(llm._get_request_payload("hola"))
+    cuerpo.pop("messages", None)
+    return cuerpo
+
+
+def test_openai_usa_la_url_y_el_modelo_configurados(openai):
+    llm = get_chat_llm(temperature=0.25, timeout=45)
+    assert type(llm).__name__ == "ChatOpenAI"
+    assert llm.openai_api_base == "http://servidor-local:8080/v1"
+    assert llm.model_name == "modelo-local"
+    assert llm.temperature == 0.25 and llm.request_timeout == 45
+
+
+def test_openai_sin_llave_no_truena_y_no_reintenta(openai):
+    llm = get_chat_llm()
+    assert llm.openai_api_key.get_secret_value() == "sin-llave"
+    assert llm.max_retries == 0
+
+
+def test_openai_reasoning_false_manda_effort_none(openai):
+    assert _cuerpo(get_chat_llm(reasoning=False))["reasoning_effort"] == "none"
+
+
+def test_openai_sin_reasoning_no_manda_effort(openai):
+    assert "reasoning_effort" not in _cuerpo(get_chat_llm())
+    assert "reasoning_effort" not in _cuerpo(get_chat_llm(reasoning=True))
+
+
+def test_openai_json_pide_response_format(openai):
+    assert _cuerpo(get_chat_llm(fmt="json"))["response_format"] == {"type": "json_object"}
+    assert "response_format" not in _cuerpo(get_chat_llm())
+
+
+def test_openai_max_tokens_viaja_como_max_tokens(openai):
+    """Ollama ignora `max_completion_tokens`: el tope tiene que ir en `max_tokens`."""
+    llm = get_chat_llm(max_tokens=512)
+    assert llm.extra_body == {"max_tokens": 512}
+    assert get_chat_llm().extra_body is None
+
+
+def test_openai_ignora_keep_alive(openai):
+    llm = get_chat_llm(keep_alive=-1)
+    assert "keep_alive" not in _cuerpo(llm) and not llm.extra_body
+
+
+def test_openai_model_override(openai):
+    assert get_chat_llm(model="otro").model_name == "otro"
+
+
+def test_openai_no_comparte_instancia_con_ollama(openai, monkeypatch, settings):
+    por_v1 = get_chat_llm(temperature=0)
+    monkeypatch.setattr(settings, "llm_provider", "ollama")
+    assert type(get_chat_llm(temperature=0)).__name__ == "ChatOllama"
+    assert type(por_v1).__name__ == "ChatOpenAI"
+
+
+def test_tier_profundo_sigue_en_ollama_con_provider_openai(openai, monkeypatch, settings):
+    monkeypatch.setattr(settings, "ollama_deep_url", "http://ollama-cpu:11434")
+    monkeypatch.setattr(settings, "llm_model_deep", "profundo:30b")
+    llm = get_chat_llm(tier="deep")
+    assert type(llm).__name__ == "ChatOllama" and llm.model == "profundo:30b"
+
+
+def test_temperatura_del_modelo_es_la_del_modelfile():
+    assert llm_factory.TEMPERATURA_MODELO == 0.25
