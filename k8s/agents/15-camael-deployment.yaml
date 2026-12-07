@@ -113,7 +113,7 @@ spec:
 
       containers:
         - name: camael
-          image: registry.richardx.dev/camael-service:1.1.4
+          image: registry.richardx.dev/camael-service:1.1.5
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
