@@ -8,10 +8,9 @@ import json
 import logging
 import re
 import time
-from typing import Literal
+from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_ollama import ChatOllama
 from pydantic import BaseModel, ValidationError, field_validator
 
 from agents.supervisor.prompts import SUPERVISOR_SYSTEM_PROMPT
@@ -31,21 +30,14 @@ _FEEDBACK_KEY_PREFIX = "agent_feedback:"
 _FEEDBACK_MAX_ENTRIES = 100
 
 # Singleton LLM (temperatura 0 para evaluación determinística)
-_chat_llm: ChatOllama | None = None
+_chat_llm: Any = None
 
 
-def _get_llm() -> ChatOllama:
+def _get_llm() -> Any:
     global _chat_llm
     if _chat_llm is None:
-        from config.settings import settings
-        # request_timeout no existe en ChatOllama (extra="ignore" lo tragaba):
-        # el timeout real va en client_kwargs, como en la fábrica central.
-        _chat_llm = ChatOllama(
-            model=settings.llm_model,
-            base_url=settings.ollama_base_url,
-            temperature=0,
-            client_kwargs={"timeout": 60},
-        )
+        from agents.base.llm_factory import get_chat_llm
+        _chat_llm = get_chat_llm(temperature=0, timeout=60)
     return _chat_llm
 
 

@@ -47,18 +47,14 @@ def _get_fast_llm():
     if _fast_llm is None:
         with _lock:
             if _fast_llm is None:
-                from langchain_ollama import ChatOllama
-
+                from agents.base.llm_factory import get_chat_llm
                 from config.settings import settings
 
-                _fast_llm = ChatOllama(
-                    model=settings.llm_model_fast,
-                    base_url=settings.ollama_base_url,
-                    temperature=0.6,
-                    client_kwargs={"timeout": 30},
-                    num_predict=512,
-                    keep_alive=-1,   # mantener el modelo cargado en VRAM
-                    reasoning=False, # qwen3: sin modo thinking → respuesta directa
+                _fast_llm = get_chat_llm(
+                    temperature=0.6, timeout=30,
+                    reasoning=False,  # qwen3: sin modo thinking → respuesta directa
+                    model=settings.llm_model_fast, max_tokens=512,
+                    keep_alive=-1,  # mantener el modelo cargado en VRAM
                 )
                 logger.info(
                     f"[fast_chat] LLM rápido: model={settings.llm_model_fast} "

@@ -66,16 +66,6 @@ def test_chatollama_silently_ignores_unknown_kwargs():
     assert not hasattr(llm, "think")
 
 
-@pytest.mark.parametrize("rel", [
-    "agents/executor/batch_runner.py",
-    "agents/supervisor/quality_scorer.py",
-])
-def test_reasoning_and_scorer_have_real_timeout(rel):
-    """El timeout debe viajar en client_kwargs, no en un kwarg fantasma."""
-    src = _source(rel)
-    assert 'client_kwargs={"timeout"' in src, f"{rel}: sin timeout real"
-
-
 def test_trader_disables_reasoning_and_sets_timeout():
     src = _source("agents/trader/analyzer.py")
     assert "reasoning=False" in src

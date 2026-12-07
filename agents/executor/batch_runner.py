@@ -13,8 +13,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from langchain_ollama import ChatOllama
-
 from agents.executor.step_handlers import STEP_HANDLERS
 from observability.metrics import (
     EXECUTOR_BACKPRESSURE_QUEUE_DEPTH,
@@ -43,7 +41,7 @@ MAX_ANSWER_CHARS = 8_000
 _MEDIA_PATTERN = re.compile(r"\[MEDIA:[^\]]+\]", re.DOTALL)
 
 # Singleton LLM para REASONING — ChatOllama para control de idioma via SystemMessage
-_llm_reasoning: ChatOllama | None = None
+_llm_reasoning: Any = None
 
 # Backpressure: límite de llamadas LLM/herramientas concurrentes
 # Evita que un burst de requests simultáneos sature Ollama o agote threads
@@ -75,18 +73,12 @@ def _track_llm_tokens(response, model: str, input_text: str, agent: str = "reaso
 _LLM_REASONING_TIMEOUT = 90  # segundos — evita thread starvation si Ollama está lento
 
 
-def _get_llm_reasoning() -> ChatOllama:
+def _get_llm_reasoning() -> Any:
     global _llm_reasoning
     if _llm_reasoning is None:
-        from config.settings import settings
-        # OJO: langchain_ollama ignora kwargs desconocidos (extra="ignore") —
-        # request_timeout se descartaba en silencio y esta ruta corría SIN
-        # timeout. El timeout real viaja en client_kwargs al cliente httpx.
-        _llm_reasoning = ChatOllama(
-            model=settings.llm_model,
-            base_url=settings.ollama_base_url,
-            client_kwargs={"timeout": _LLM_REASONING_TIMEOUT},
-        )
+        from agents.base.llm_factory import get_chat_llm
+        # 0.25 explícito: es la temperatura del Modelfile (la fábrica usaría 0.7).
+        _llm_reasoning = get_chat_llm(temperature=0.25, timeout=_LLM_REASONING_TIMEOUT)
     return _llm_reasoning
 
 
