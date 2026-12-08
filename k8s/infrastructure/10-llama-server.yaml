@@ -1,13 +1,13 @@
-# llama-server (llama.cpp): sustituto del Ollama de GPU. Fase 2 del plan (7-dic-2026):
-# instalado y APAGADO (replicas: 0). Plan: ~/obsidian-vault/lab/2026-12-07-plan-llama-cpp-sustituir-ollama.md
+# llama-server (llama.cpp): el LLM de la GPU desde el corte del 7-dic-2026 (D13-B). El Service
+# `ollama-service` (05-ollama.yaml) apunta a este pod; solo habla /v1.
+# Plan: ~/obsidian-vault/lab/2026-12-07-plan-llama-cpp-sustituir-ollama.md
 #
 # NUNCA en 1 réplica junto con ollama-deployment en 1: hay una sola GPU y no caben los dos.
-# Encender para una prueba:
-#   kubectl scale deploy/ollama-deployment -n amael-ia --replicas=0   # y esperar a que el pod se vaya
-#   kubectl scale deploy/llama-server      -n amael-ia --replicas=1
-# Regresar producción:
-#   kubectl scale deploy/llama-server      -n amael-ia --replicas=0
+# Regresar a Ollama:
+#   kubectl scale deploy/llama-server      -n amael-ia --replicas=0   # y esperar a que el pod se vaya
 #   kubectl scale deploy/ollama-deployment -n amael-ia --replicas=1
+#   y en 05-ollama.yaml: selector del Service a `app: ollama`, replicas 1; aquí replicas 0.
+#   Los clientes que ya hablan /v1 siguen funcionando contra Ollama.
 #
 # El modelo es el mismo de producción, leído de los blobs de Ollama en solo lectura (no se copia
 # ni se borra nada): gemma4-uncensored-amael:latest = modelo sha256-6c4067ea… (6.87 GiB, Q4_K_M)
@@ -30,7 +30,7 @@ metadata:
     app: llama-server
     app.kubernetes.io/part-of: amael-ia
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate   # GPU única
   selector:
