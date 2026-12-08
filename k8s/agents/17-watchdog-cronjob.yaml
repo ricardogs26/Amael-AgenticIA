@@ -87,7 +87,7 @@ spec:
               env:
                 - name: WATCHDOG_DEPLOYMENTS
                   value: >-
-                    amael-ia/ollama-deployment,
+                    amael-ia/llama-server,
                     amael-ia/postgres,
                     amael-ia/redis,
                     amael-ia/qdrant,
