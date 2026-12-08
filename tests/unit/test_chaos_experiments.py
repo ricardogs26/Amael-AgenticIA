@@ -54,7 +54,9 @@ EXPECTED_ISSUE_TYPES = {
 # El schedule semanal ya no entrena MEMORY_LEAK_PREDICTED: `sre-train-memory-leak`
 # (cosyvoice, domingos) se retiró el 4-sep-2026 tras 5 meses sin una sola
 # detección (raphael 1.1.31). El experimento suelto 1x sigue existiendo.
-SCHEDULED_ISSUE_TYPES = EXPECTED_ISSUE_TYPES - {"MEMORY_LEAK_PREDICTED"}
+# Tampoco HIGH_ERROR_RATE: `sre-train-high-error-rate` (llm-adapter, sábados) se retiró el
+# 7-dic-2026 (D18-A): 120 días sin una detección y llm-adapter quedó en 0 réplicas.
+SCHEDULED_ISSUE_TYPES = EXPECTED_ISSUE_TYPES - {"MEMORY_LEAK_PREDICTED", "HIGH_ERROR_RATE"}
 
 # Duraciones: convierte "3m", "10m", "1h" → segundos
 def _parse_duration(d: str) -> int:
