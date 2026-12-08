@@ -13,7 +13,7 @@
 #   Paso 3 (rollback si falla):
 #     Editar el ingress para volver a apuntar a backend-service:8000
 #
-# NOTA: /llm, /tts y / no cambian — siguen al mismo lugar.
+# NOTA: / no cambia. /tts se retiró el 7-oct-2026 y /llm el 7-dic-2026.
 
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -46,14 +46,7 @@ spec:
             port:
               number: 8000
 
-      # ── LLM Adapter (sin cambios) ─────────────────────────────────────
-      - path: /llm
-        pathType: Prefix
-        backend:
-          service:
-            name: llm-adapter-service
-            port:
-              number: 80
+      # /llm se retiró el 7-dic-2026 (D15-A): llm-adapter quedó en 0 réplicas, sin uso en 60 días.
 
       # /tts se retiró el 7-oct-2026: apuntaba a cosyvoice-service:8000 (el
       # servicio escucha en 8010) y por eso daba 503 — protegido por accidente.
