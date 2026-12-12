@@ -133,6 +133,7 @@ _INTENT_TO_AGENTS = {
     "productivity": ["productivity"],
     "cto":          ["cto"],
     "dev":          ["dev"],
+    "coder":        ["coder"],      # Jophiel — código en memoria, sin tocar el repo
     "arch":         ["arch"],
     "coding":       ["dev"],        # alias legacy → dev
     "research":     ["researcher"],
@@ -143,7 +144,7 @@ _INTENT_TO_AGENTS = {
 }
 
 _LLM_ROUTING_PROMPT = """Clasifica la siguiente pregunta en uno de estos intents:
-reminder, sre, kubernetes, monitoring, productivity, cto, dev, arch, research, memory, qa, general
+reminder, sre, kubernetes, monitoring, productivity, cto, dev, coder, arch, research, memory, qa, general
 
 Reglas:
 - reminder: recordatorios y tareas programadas recurrentes ("recuérdame", "mándame X cada día", listar/pausar/borrar tareas programadas)
@@ -152,7 +153,9 @@ Reglas:
 - monitoring: prometheus, grafana, métricas, alertas, latencia, dashboards
 - productivity: calendario, eventos, emails, gmail, agenda, organizar día
 - cto: estrategia tecnológica, roadmap, visión, decisiones ejecutivas, planificación tech
-- dev: código, función, clase, bug, implementar, refactorizar, script, pull request, commit
+- dev: Gabriel — cambiar el REPOSITORIO: commit, pull request, branch, "hazlo y ábreme un PR"
+- coder: Jophiel — escribir o transformar código SIN tocar el repo: "escribe una función que...", "refactoriza este snippet", "genera tests para este código", "analiza este código", "docéstate esta función"
+  Criterio de desempate: si la petición menciona repo, rama, commit, PR o "aplica el cambio al archivo", es `dev`. Si el usuario pega código o pide código nuevo sin mencionar el repo, es `coder`.
 - arch: diseño de sistema, ADR, patrones de diseño, arquitectura hexagonal, contrato API
 - research: buscar, documentos, PDF, explicar, investigar, búsqueda web
 - memory: recordar, historial, conversación anterior

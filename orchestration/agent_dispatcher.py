@@ -87,6 +87,35 @@ def _render_tool_output(value: Any) -> str:
             "intenta reformular la petición.")
 
 
+# Disparador del modo autónomo de Gabriel (analiza → lee → genera → commitea → PR).
+# Es deliberadamente estrecho: el modo escribe en el repo sin preguntar, así que
+# exige que el usuario pida BOTH el cambio Y la entrega. «arregla el bug» no basta.
+#
+# Los patrones cubren acentos y mayúsculas porque el usuario escribe en español
+# natural: «ábreme un PR», «Abrime un PR», «haz un commit». Sin [aá], [eií] y
+# IGNORECASE, la mayoría de las frases reales no activaban el modo.
+_AUTONOMOUS_PATTERNS = (
+    r"\b([aá]bre[s]?|[aá]br[eií]me|crea[r]?|ha[zz]|har?[aá]s?)\s+(me\s+)?(un\s+|el\s+)?(pull\s*request|pr)\b",
+    r"\b(commitea|commitealo|haz\s+(el\s+|un\s+)?commit|s[uú]belo|sube\s+(el\s+)?cambio|mergea)\b",
+    r"\b(aplica\s+(el\s+)?cambio|apl[ií]calo\s+al\s+repo|directo\s+al\s+repo)\b",
+)
+
+
+def _wants_autonomous(question: str) -> bool:
+    """True si el usuario pidió explícitamente que Gabriel entregue el cambio.
+
+    Sin esto el modo autónomo nunca se activaba: `_dispatch_direct` siempre
+    construía el task sin `mode`, así que Gabriel operaba en modo conversacional
+    y el pipeline `_autonomous_pipeline` quedaba inalcanzable.
+
+    Usa `re.IGNORECASE` porque los patrones contienen literales en minúscula
+    («pr», «commit») pero el usuario escribe «PR» y «Commit» con mayúsculas.
+    Sin esto «ábreme un PR» no activaba el modo autónomo.
+    """
+    import re
+    return any(re.search(p, question, re.IGNORECASE) for p in _AUTONOMOUS_PATTERNS)
+
+
 # Intents que pasan por el pipeline LangGraph completo.
 # "memory" salió de aquí (1.14.2): iba al pipeline, que no tiene NINGUNA
 # herramienta de historial — «¿qué te dije del trader?» terminaba en un plan
@@ -315,6 +344,20 @@ class AgentDispatcher:
                 conversation_id=conversation_id,
             )
             task = {"query": question, "user_email": user_id}
+            # El modo autónomo commitea y abre PR sin preguntar: solo se activa
+            # con disparador explícito del usuario, nunca por el routing.
+            if _wants_autonomous(question):
+                task["mode"] = "autonomous"
+
+        elif intent == "coder":
+            # Jophiel trabaja en memoria: no toca el repo. `user_id` es la clave
+            # que usa retrieve_rag_context (no `user_email`, a diferencia de Gabriel).
+            ctx = ContextFactory.build_dev_context(
+                user_id=user_id,
+                request_id=request_id,
+                conversation_id=conversation_id,
+            )
+            task = {"query": question, "user_id": user_id}
 
         elif intent == "arch":
             ctx = ContextFactory.build_arch_context(
