@@ -869,3 +869,52 @@ def test_aviso_de_version_se_repite_una_vez_al_dia(monkeypatch):
     watchdog.notify(["`github/runner-version` en 2.338.0 …", "`amael-ia/postgres` SIN RÉPLICAS"])
     assert ttl["watchdog:alerted:github/runner-version"] == 24 * 60 * 60
     assert ttl["watchdog:alerted:amael-ia/postgres"] == watchdog._REALERT_MIN * 60
+
+
+# ── Muestras WAN en Postgres (A3, 11-dic-2026) ─────────────────────────────
+
+def test_estado_wan_clasifica():
+    assert watchdog.estado_wan(None) == "sin_respuesta"
+    assert watchdog.estado_wan(("1.2.3.4", "AS8151 UNINET")) == "principal"
+    assert watchdog.estado_wan(("1.2.3.4", "AS136787 NordVPN")) == "vpn"
+    assert watchdog.estado_wan(("1.2.3.4", "AS14593 Space Exploration")) == "respaldo"
+
+
+def test_muestra_wan_sin_password_no_conecta(monkeypatch):
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    assert watchdog.guardar_muestra_wan(("1.2.3.4", "AS8151 UNINET"), _t(0)) is False
+
+
+def test_muestra_wan_inserta_estado(monkeypatch):
+    import sys
+
+    cur = MagicMock()
+    conn = MagicMock()
+    conn.cursor.return_value.__enter__.return_value = cur
+    conn.__enter__.return_value = conn
+    fake = SimpleNamespace(connect=MagicMock(return_value=conn))
+    monkeypatch.setitem(sys.modules, "psycopg2", fake)
+    monkeypatch.setenv("POSTGRES_PASSWORD", "x")
+
+    assert watchdog.guardar_muestra_wan(("129.222.1.1", "AS14593 Starlink"), _t(0)) is True
+    sql, params = cur.execute.call_args_list[-1].args
+    assert "INSERT INTO sre_wan_muestras" in sql
+    assert params[1:] == ("respaldo", "AS14593 Starlink", "129.222.1.1")
+    conn.close.assert_called_once()
+
+
+def test_muestra_wan_error_de_postgres_no_rompe(monkeypatch):
+    import sys
+
+    fake = SimpleNamespace(connect=MagicMock(side_effect=RuntimeError("caído")))
+    monkeypatch.setitem(sys.modules, "psycopg2", fake)
+    monkeypatch.setenv("POSTGRES_PASSWORD", "x")
+    assert watchdog.guardar_muestra_wan(None, _t(0)) is False
+
+
+def test_check_wan_guarda_muestra_aunque_ipinfo_no_conteste(monkeypatch):
+    vistos = []
+    monkeypatch.setattr(watchdog, "_wan_actual", lambda: None)
+    monkeypatch.setattr(watchdog, "guardar_muestra_wan", lambda a, n: vistos.append(a))
+    assert watchdog.check_wan(_WanRedis(), _t(0)) == (None, None)
+    assert vistos == [None]

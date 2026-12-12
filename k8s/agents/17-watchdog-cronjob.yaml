@@ -81,7 +81,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: watchdog
-              image: registry.richardx.dev/raphael-service:1.1.53
+              image: registry.richardx.dev/raphael-service:1.1.55
               imagePullPolicy: IfNotPresent
               command: ["python", "-m", "agents.sre.watchdog"]
               env:
@@ -132,6 +132,23 @@ spec:
                     secretKeyRef:
                       name: github-runner-secret
                       key: ACCESS_TOKEN
+                      optional: true
+                # Muestras de la WAN en Postgres (`sre_wan_muestras`), una por
+                # corrida: desde el 11-dic-2026 hacen falta para saber cuánto
+                # falla Infinitum y decidir qué hacer con Starlink. Sin la
+                # contraseña el registro se apaga solo; `optional` para que el
+                # watchdog arranque aunque falte el Secret.
+                - name: POSTGRES_HOST
+                  value: "postgres-service"
+                - name: POSTGRES_DB
+                  value: "amael_db"
+                - name: POSTGRES_USER
+                  value: "amael_user"
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: amael-secrets
+                      key: POSTGRES_PASSWORD
                       optional: true
                 # Avisar con una semana es lo que hace la rotación barata.
                 - name: WATCHDOG_GH_EXPIRY_DAYS

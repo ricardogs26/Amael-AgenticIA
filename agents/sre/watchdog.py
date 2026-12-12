@@ -561,12 +561,13 @@ def check_wan(r=None, now=None) -> tuple[str | None, str | None]:
     if not _WAN_PRIMARY_ASN:
         return None, None
     actual = _wan_actual()
-    if actual is None:
-        return None, None
-    ip, org = actual
     from datetime import datetime
 
     now = now or datetime.now(UTC)
+    guardar_muestra_wan(actual, now)
+    if actual is None:
+        return None, None
+    ip, org = actual
 
     if org.startswith(_WAN_PRIMARY_ASN):
         regreso = None
@@ -624,6 +625,67 @@ def check_wan(r=None, now=None) -> tuple[str | None, str | None]:
         "Revisa el módem Telmex (luz PON/LOS) y repórtalo a Telmex si sigue.",
         None,
     )
+
+
+def estado_wan(actual: tuple[str, str] | None) -> str:
+    """Clasifica la salida: principal, respaldo, vpn o sin_respuesta."""
+    if actual is None:
+        return "sin_respuesta"
+    org = actual[1]
+    if _WAN_PRIMARY_ASN and org.startswith(_WAN_PRIMARY_ASN):
+        return "principal"
+    if _WAN_VPN_ASNS and org.startswith(_WAN_VPN_ASNS):
+        return "vpn"
+    return "respaldo"
+
+
+def guardar_muestra_wan(actual: tuple[str, str] | None, now) -> bool:
+    """
+    Guarda una muestra de la WAN en Postgres (`sre_wan_muestras`), una por
+    corrida del cron (cada 10 min). Entró el 11-dic-2026: para decidir si se
+    cancela Starlink hacía falta saber cuántas veces y cuánto tiempo falla
+    Infinitum, y no había registro: el ER605 solo guarda ~27 h de log y el
+    watchdog solo mandaba el WhatsApp. Con resolución de 10 min no se ven los
+    parpadeos cortos; sí las caídas que importan.
+
+    Nunca rompe el watchdog: sin POSTGRES_PASSWORD no hace nada y cualquier
+    error se registra y se sigue (el watchdog también vigila a Postgres).
+    """
+    password = os.environ.get("POSTGRES_PASSWORD")
+    if not password:
+        return False
+    ip, org = actual if actual is not None else (None, None)
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(
+            host=os.environ.get("POSTGRES_HOST", "postgres-service"),
+            port=int(os.environ.get("POSTGRES_PORT", "5432")),
+            dbname=os.environ.get("POSTGRES_DB", "amael_db"),
+            user=os.environ.get("POSTGRES_USER", "amael_user"),
+            password=password,
+            connect_timeout=5,
+        )
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    "CREATE TABLE IF NOT EXISTS sre_wan_muestras ("
+                    " ts timestamptz PRIMARY KEY,"
+                    " estado text NOT NULL,"
+                    " asn_org text,"
+                    " ip text)"
+                )
+                cur.execute(
+                    "INSERT INTO sre_wan_muestras (ts, estado, asn_org, ip) "
+                    "VALUES (%s, %s, %s, %s) ON CONFLICT (ts) DO NOTHING",
+                    (now, estado_wan(actual), org, ip),
+                )
+        finally:
+            conn.close()
+        return True
+    except Exception as exc:
+        logger.warning(f"No se guardó la muestra WAN en Postgres ({exc}).")
+        return False
 
 
 def _redis():
