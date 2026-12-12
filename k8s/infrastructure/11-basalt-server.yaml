@@ -1,0 +1,152 @@
+# basalt-server: el LLM de la GPU desde el 12-dic-2026 (A2/A4, D2-B). Motor Basalt v0.7.3 (nativo de
+# Blackwell, expertos en NVFP4) sirviendo Qwen4-35B-A3B abliterado (SC117) en NVFP4. El Service
+# `ollama-service` (05-ollama.yaml) apunta a este pod; solo habla /v1 (OpenAI) y /v1/messages.
+# Mediciones y ventana en producción: ~/obsidian-vault/lab/2026-12-12-qwen4-basalt-noche.md
+#
+# Imagen: compilada desde el Dockerfile oficial de github.com/jesdga95/basalt, tag v0.7.3 (fc721de),
+# con BASALT_MODELS=qwen4exp. Solo existe en el registry privado.
+#
+# El pack se lee del host (~/llm-modelos, solo lectura): 19.6 GiB, de los que ~9 GiB van a VRAM y
+# ~11 GiB de expertos a RAM. Por eso el límite de memoria es de 40 GiB.
+#
+# Flags que no se pueden quitar (los aprendimos en la ventana del 12-dic):
+#   --allowed-host '*'        sin esto Basalt rechaza todo Host que no sea su IP
+#                             («refused Host 'ollama-service:11434'»). El Service es interno.
+#   --reasoning-effort none   Qwen4 razona por omisión y los clientes no mandan reasoning_effort.
+#   --alias                   el nombre que ya mandan los clientes; Basalt acepta cualquier nombre.
+#   --health-loading 503      /health no da 200 hasta que los pesos están cargados.
+#
+# Las NetworkPolicy de egress (backend, Raphael, Camael, bots de Telegram) filtran por `app`:
+# basalt-server está en su lista desde el 12-dic.
+#
+# Una sola GPU: NUNCA en 1 réplica junto con llama-server u ollama-deployment en 1 (el pod nuevo
+# queda Pending). Reinicio: `kubectl delete pod -l app=basalt-server -n amael-ia`.
+# Regresar a Gemma (llama.cpp):
+#   kubectl scale deploy/basalt-server -n amael-ia --replicas=0   # y esperar a que el pod se vaya
+#   kubectl scale deploy/llama-server  -n amael-ia --replicas=1
+#   y en 05-ollama.yaml: selector del Service a `app: llama-server`; aquí replicas 0, allá 1.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: basalt-server
+  namespace: amael-ia
+  labels:
+    app: basalt-server
+    app.kubernetes.io/part-of: amael-ia
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # GPU única
+  selector:
+    matchLabels:
+      app: basalt-server
+  template:
+    metadata:
+      labels:
+        app: basalt-server
+    spec:
+      containers:
+      - name: basalt-server
+        image: registry.richardx.dev/basalt:0.7.3-qwen4
+        imagePullPolicy: IfNotPresent
+        command: ["basalt", "serve"]
+        args:
+        - "/modelos/qwen4-35b-a3b/basalt/Qwen4-35B-A3B-abliterated-NVFP4.basalt"
+        - "--alias"
+        - "gemma4-uncensored-amael:latest"   # el nombre que ya mandan los clientes
+        - "--max-context"
+        - "131072"
+        - "--max-running"
+        - "2"                                # 2 slots de hasta 128K
+        - "--kv"
+        - "int8"
+        - "--ple-io"
+        - "direct"
+        - "--vision"
+        - "dynamic"
+        - "--reasoning-effort"
+        - "none"
+        - "--temperature"
+        - "0.7"
+        - "--top-p"
+        - "0.8"
+        - "--top-k"
+        - "20"
+        - "--health-loading"
+        - "503"
+        - "--allowed-host"
+        - "*"
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "11434"
+        ports:
+        - containerPort: 11434
+          name: http
+        resources:
+          requests:
+            cpu: "1"
+            memory: "8Gi"
+            nvidia.com/gpu: 1
+          limits:
+            cpu: "8"
+            memory: "40Gi"
+            nvidia.com/gpu: 1
+        volumeMounts:
+        - name: modelos
+          mountPath: /modelos
+          readOnly: true
+        - name: data
+          mountPath: /data
+        - name: shm
+          mountPath: /dev/shm
+        startupProbe:          # carga ~20 GiB en ~10–30 s; margen de 5 min
+          httpGet:
+            path: /health
+            port: 11434
+          periodSeconds: 5
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 11434
+          periodSeconds: 15
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 11434
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      volumes:
+      - name: modelos
+        hostPath:
+          path: /home/richardx/llm-modelos
+          type: Directory
+      - name: data             # caché de Basalt (se rehace en cada arranque)
+        emptyDir: {}
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: basalt-server
+  namespace: amael-ia
+  labels:
+    app: basalt-server
+    app.kubernetes.io/part-of: amael-ia
+spec:
+  selector:
+    app: basalt-server
+  ports:
+  - name: http
+    port: 11434
+    targetPort: 11434

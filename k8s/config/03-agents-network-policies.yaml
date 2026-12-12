@@ -142,7 +142,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [ollama, ollama-cpu, llama-server]   # llama-server: corte del 7-dic-2026
+                values: [ollama, ollama-cpu, llama-server, basalt-server]   # llama-server: 7-dic-2026; basalt-server: 12-dic-2026
       ports:
         - port: 11434
           protocol: TCP
@@ -338,7 +338,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [ollama, ollama-cpu, llama-server]   # llama-server: corte del 7-dic-2026
+                values: [ollama, ollama-cpu, llama-server, basalt-server]   # llama-server: 7-dic-2026; basalt-server: 12-dic-2026
       ports:
         - port: 11434
           protocol: TCP

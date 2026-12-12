@@ -1,5 +1,6 @@
-# llama-server (llama.cpp): el LLM de la GPU desde el corte del 7-dic-2026 (D13-B). El Service
-# `ollama-service` (05-ollama.yaml) apunta a este pod; solo habla /v1.
+# llama-server (llama.cpp) con Gemma: fue el LLM de la GPU del 7 al 12-dic-2026. Desde el 12-dic
+# (A4, D2-B) la GPU es de basalt-server (11-basalt-server.yaml) y este queda en 0 réplicas para el
+# rollback a Gemma: aquí replicas 1, basalt-server a 0 y el selector de `ollama-service` a llama-server.
 # Plan: ~/obsidian-vault/lab/2026-12-07-plan-llama-cpp-sustituir-ollama.md
 #
 # NUNCA en 1 réplica junto con ollama-deployment en 1: hay una sola GPU y no caben los dos.
@@ -30,7 +31,7 @@ metadata:
     app: llama-server
     app.kubernetes.io/part-of: amael-ia
 spec:
-  replicas: 1
+  replicas: 0        # 12-dic-2026: la GPU es de basalt-server; NUNCA en 1 junto con él
   strategy:
     type: Recreate   # GPU única
   selector:

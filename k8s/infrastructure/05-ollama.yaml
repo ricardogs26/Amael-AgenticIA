@@ -229,11 +229,12 @@ metadata:
   labels:
     app: ollama
 spec:
-  # Corte del 7-dic-2026 (D13-B): el Service de siempre apunta a llama-server
-  # (k8s/infrastructure/10-llama-server.yaml). Regresar a Ollama: `app: ollama` aquí,
-  # llama-server a 0 réplicas y ollama-deployment a 1.
+  # Corte del 7-dic-2026 (D13-B): el Service de siempre apunta al LLM de la GPU.
+  # Desde el 12-dic-2026 (A4, D2-B) es basalt-server (11-basalt-server.yaml, Qwen4 en Basalt).
+  # Regresar a Gemma: `app: llama-server` aquí, basalt-server a 0 y llama-server a 1.
+  # Regresar a Ollama: `app: ollama`, ollama-deployment a 1 y los otros dos a 0.
   selector:
-    app: llama-server
+    app: basalt-server
   ports:
   - name: http-metrics
     protocol: TCP
